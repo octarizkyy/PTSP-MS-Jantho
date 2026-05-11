@@ -1,0 +1,40 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Helper functions
+    function isSignedIn() { return request.auth != null; }
+    function isValidId(id) { return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$'); }
+    function incoming() { return request.resource.data; }
+    function existing() { return resource.data; }
+
+    // Validation for QueueItem
+    function isValidQueueItem(data) {
+      return data.keys().hasAll(['number', 'prefix', 'serviceName', 'status', 'createdAt']) &&
+             data.number is string && data.number.size() <= 10 &&
+             data.prefix is string && data.prefix.size() == 1 &&
+             data.serviceName is string && data.serviceName.size() <= 100 &&
+             data.status in ['waiting', 'calling', 'serving', 'finished', 'skipped'];
+    }
+
+    // Default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Queues collection
+    match /queues/{queueId} {
+      allow read: if true; // Public display needs to read
+      allow create: if isValidId(queueId) && isValidQueueItem(incoming()) && incoming().status == 'waiting';
+      allow update: if isValidId(queueId) && isValidQueueItem(incoming()) && (
+        // Allow status transitions, loket assignment, and transfers
+        (incoming().diff(existing()).affectedKeys().hasOnly(['status', 'loketId', 'calledAt', 'finishedAt', 'transferHistory', 'prefix', 'serviceName']))
+      );
+    }
+
+    // Counters collection
+    match /counters/{counterId} {
+      allow read: if true;
+      allow write: if isValidId(counterId); // Kiosk needs to increment
+    }
+  }
+}

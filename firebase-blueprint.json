@@ -1,0 +1,42 @@
+{
+  "entities": {
+    "QueueItem": {
+      "title": "Queue Item",
+      "description": "Represents a single visitor in the queue.",
+      "type": "object",
+      "properties": {
+        "number": { "type": "string" },
+        "prefix": { "type": "string" },
+        "serviceName": { "type": "string" },
+        "status": { "type": "string", "enum": ["waiting", "calling", "serving", "finished", "skipped"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "calledAt": { "type": "string", "format": "date-time" },
+        "finishedAt": { "type": "string", "format": "date-time" },
+        "loketId": { "type": "string" },
+        "transferHistory": { "type": "array" }
+      },
+      "required": ["number", "prefix", "serviceName", "status", "createdAt"]
+    },
+    "Counter": {
+      "title": "Sequence Counter",
+      "description": "Tracks the current number for a specific service prefix.",
+      "type": "object",
+      "properties": {
+        "prefix": { "type": "string" },
+        "currentNumber": { "type": "integer" },
+        "lastUpdated": { "type": "string", "format": "date-time" }
+      },
+      "required": ["prefix", "currentNumber", "lastUpdated"]
+    }
+  },
+  "firestore": {
+    "queues/{queueId}": {
+      "schema": "QueueItem",
+      "description": "All queue entries."
+    },
+    "counters/{counterId}": {
+      "schema": "Counter",
+      "description": "Daily counters per prefix."
+    }
+  }
+}
