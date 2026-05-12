@@ -51,7 +51,7 @@ export default function App() {
                 <div className="inline-block p-4 bg-white rounded-3xl shadow-xl shadow-slate-200/50 mb-4">
                   <div className="w-24 h-24 flex items-center justify-center rounded-2xl overflow-hidden aspect-square">
                     <img 
-                      src="/logo.png" 
+                      src="/src/assets/images/regenerated_image_1778556313257.png" 
                       alt="Logo Mahkamah Syar'iyah Jantho" 
                       className="w-full h-full object-contain p-1"
                       referrerPolicy="no-referrer"

@@ -14,22 +14,35 @@ import { FileBarChart, Clock, Users, Share2, CheckCircle2, ArrowLeft, PieChart a
 const COLORS = ['#10b981', '#3b82f6', '#f59e0b', '#8b5cf6', '#ec4899', '#6366f1'];
 
 export default function Reports({ onBack }: { onBack: () => void }) {
+  const [reportMode, setReportMode] = useState<'daily' | 'monthly' | 'yearly'>('daily');
   const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split('T')[0]);
+  const [selectedMonth, setSelectedMonth] = useState(new Date().getMonth());
+  const [selectedYear, setSelectedYear] = useState(new Date().getFullYear());
   const [allQueues, setAllQueues] = useState<QueueItem[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     setLoading(true);
-    const startOfDate = new Date(selectedDate);
-    startOfDate.setHours(0, 0, 0, 0);
-    
-    const endOfDate = new Date(selectedDate);
-    endOfDate.setHours(23, 59, 59, 999);
+    let startDate: Date;
+    let endDate: Date;
 
+    if (reportMode === 'daily') {
+      startDate = new Date(selectedDate);
+      startDate.setHours(0, 0, 0, 0);
+      endDate = new Date(selectedDate);
+      endDate.setHours(23, 59, 59, 999);
+    } else if (reportMode === 'monthly') {
+      startDate = new Date(selectedYear, selectedMonth, 1, 0, 0, 0, 0);
+      endDate = new Date(selectedYear, selectedMonth + 1, 0, 23, 59, 59, 999);
+    } else {
+      startDate = new Date(selectedYear, 0, 1, 0, 0, 0, 0);
+      endDate = new Date(selectedYear, 12, 0, 23, 59, 59, 999);
+    }
+    
     const q = query(
       collection(db, 'queues'),
-      where('createdAt', '>=', Timestamp.fromDate(startOfDate)),
-      where('createdAt', '<=', Timestamp.fromDate(endOfDate)),
+      where('createdAt', '>=', Timestamp.fromDate(startDate)),
+      where('createdAt', '<=', Timestamp.fromDate(endDate)),
       orderBy('createdAt', 'desc')
     );
 
@@ -39,10 +52,11 @@ export default function Reports({ onBack }: { onBack: () => void }) {
       setLoading(false);
     }, (error) => {
       handleFirestoreError(error, OperationType.LIST, 'queues');
+      setLoading(false);
     });
 
     return () => unsubscribe();
-  }, [selectedDate]);
+  }, [selectedDate, selectedMonth, selectedYear, reportMode]);
 
   const stats = useMemo(() => {
     const finished = allQueues.filter(q => q.status === 'finished');
@@ -71,26 +85,59 @@ export default function Reports({ onBack }: { onBack: () => void }) {
   }, [allQueues]);
 
   const chartData = useMemo(() => {
-    // Range from 08:00 to 16:00
-    const hours = Array.from({ length: 10 }, (_, i) => 8 + i);
-    const hourlyCounts: Record<number, number> = {};
-    
-    hours.forEach(h => hourlyCounts[h] = 0);
-    
-    allQueues.forEach(q => {
-      if (q.createdAt) {
-        const hour = q.createdAt.toDate().getHours();
-        if (hourlyCounts[hour] !== undefined) {
-          hourlyCounts[hour]++;
+    if (reportMode === 'daily') {
+      // Range from 08:00 to 16:00
+      const hours = Array.from({ length: 10 }, (_, i) => 8 + i);
+      const hourlyCounts: Record<number, number> = {};
+      hours.forEach(h => hourlyCounts[h] = 0);
+      
+      allQueues.forEach(q => {
+        if (q.createdAt) {
+          const hour = q.createdAt.toDate().getHours();
+          if (hourlyCounts[hour] !== undefined) {
+            hourlyCounts[hour]++;
+          }
         }
-      }
-    });
+      });
 
-    return hours.map(h => ({
-      hour: `${h.toString().padStart(2, '0')}:00`,
-      count: hourlyCounts[h]
-    }));
-  }, [allQueues]);
+      return hours.map(h => ({
+        label: `${h.toString().padStart(2, '0')}:00`,
+        count: hourlyCounts[h]
+      }));
+    } else if (reportMode === 'monthly') {
+      const daysInMonth = new Date(selectedYear, selectedMonth + 1, 0).getDate();
+      const dailyCounts: Record<number, number> = {};
+      for (let i = 1; i <= daysInMonth; i++) dailyCounts[i] = 0;
+
+      allQueues.forEach(q => {
+        if (q.createdAt) {
+          const day = q.createdAt.toDate().getDate();
+          if (dailyCounts[day] !== undefined) dailyCounts[day]++;
+        }
+      });
+
+      return Object.keys(dailyCounts).map(d => ({
+        label: d,
+        count: dailyCounts[Number(d)]
+      }));
+    } else {
+      const months = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+      const monthlyCounts: Record<number, number> = {};
+      for (let i = 0; i < 12; i++) monthlyCounts[i] = 0;
+
+      allQueues.forEach(q => {
+        if (q.createdAt) {
+          const month = q.createdAt.toDate().getMonth();
+          if (monthlyCounts[month] !== undefined) monthlyCounts[month]++;
+        }
+      });
+
+      return months.map((m, i) => ({
+        label: m,
+        count: monthlyCounts[i]
+      }));
+    }
+  }, [allQueues, reportMode, selectedMonth, selectedYear]);
 
   const exportToCSV = () => {
     if (allQueues.length === 0) return;
@@ -114,10 +161,10 @@ export default function Reports({ onBack }: { onBack: () => void }) {
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
     const link = document.createElement('a');
     const url = URL.createObjectURL(blob);
-    const date = selectedDate;
+    const dateLabel = reportMode === 'daily' ? selectedDate : reportMode === 'monthly' ? `${selectedMonth + 1}-${selectedYear}` : selectedYear;
     
     link.setAttribute('href', url);
-    link.setAttribute('download', `antrean-report-${date}.csv`);
+    link.setAttribute('download', `antrean-report-${dateLabel}.csv`);
     link.style.visibility = 'hidden';
     document.body.appendChild(link);
     link.click();
@@ -146,8 +193,8 @@ export default function Reports({ onBack }: { onBack: () => void }) {
         <div className="flex items-center gap-4">
           <button onClick={onBack} className="w-10 h-10 bg-white rounded-lg p-0.5 shadow-md flex items-center justify-center overflow-hidden active:scale-95 transition-transform">
              <img 
-               src="/logo.png" 
-               alt="Logo" 
+               src="/src/assets/images/regenerated_image_1778556313257.png" 
+               alt="Logo Mahkamah Syar'iyah Jantho" 
                className="w-full h-full object-contain"
                referrerPolicy="no-referrer"
                onError={(e) => {
@@ -168,22 +215,87 @@ export default function Reports({ onBack }: { onBack: () => void }) {
       </header>
 
       <main className="flex-1 max-w-[1400px] mx-auto w-full p-8 space-y-8">
-        <div className="flex flex-col md:flex-row justify-between items-start md:items-end gap-6 bg-white p-8 rounded-[2.5rem] shadow-sm border border-slate-200">
+        <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-6 bg-white p-8 rounded-[2.5rem] shadow-sm border border-slate-200">
            <div className="space-y-2">
              <h2 className="text-5xl font-black tracking-tighter uppercase italic text-emerald-950">Statistik Pelayanan</h2>
-             <p className="text-slate-400 font-bold uppercase tracking-[0.2em] text-xs">Pantau performa unit dan tingkat kepuasan</p>
-           </div>
-           <div className="flex items-center bg-slate-100 p-2 rounded-2xl gap-3">
-             <div className="flex items-center gap-3 px-4 py-2">
-               <Calendar className="w-5 h-5 text-emerald-800" />
-               <span className="text-[10px] font-black uppercase tracking-widest text-slate-500">Pilih Tanggal</span>
+             <div className="flex items-center gap-4">
+                <button 
+                  onClick={() => setReportMode('daily')}
+                  className={`text-[10px] font-black uppercase tracking-widest px-4 py-1.5 rounded-full transition-all ${reportMode === 'daily' ? 'bg-emerald-800 text-white shadow-lg' : 'bg-slate-100 text-slate-400 hover:bg-slate-200'}`}
+                >
+                  Harian
+                </button>
+                <button 
+                  onClick={() => setReportMode('monthly')}
+                  className={`text-[10px] font-black uppercase tracking-widest px-4 py-1.5 rounded-full transition-all ${reportMode === 'monthly' ? 'bg-emerald-800 text-white shadow-lg' : 'bg-slate-100 text-slate-400 hover:bg-slate-200'}`}
+                >
+                  Bulanan
+                </button>
+                <button 
+                  onClick={() => setReportMode('yearly')}
+                  className={`text-[10px] font-black uppercase tracking-widest px-4 py-1.5 rounded-full transition-all ${reportMode === 'yearly' ? 'bg-emerald-800 text-white shadow-lg' : 'bg-slate-100 text-slate-400 hover:bg-slate-200'}`}
+                >
+                  Tahunan
+                </button>
              </div>
-             <input 
-               type="date" 
-               value={selectedDate}
-               onChange={(e) => setSelectedDate(e.target.value)}
-               className="bg-white px-6 py-2 rounded-xl text-sm font-bold text-emerald-900 border-none focus:ring-2 focus:ring-emerald-500 outline-none shadow-sm cursor-pointer"
-             />
+           </div>
+           
+           <div className="flex flex-wrap items-center bg-slate-50 p-3 rounded-[2rem] gap-4 border border-slate-100">
+             {reportMode === 'daily' && (
+               <div className="flex items-center gap-3">
+                 <div className="flex items-center gap-2 px-3">
+                   <Calendar className="w-4 h-4 text-emerald-800" />
+                   <span className="text-[10px] font-black uppercase tracking-widest text-slate-400">Tanggal</span>
+                 </div>
+                 <input 
+                   type="date" 
+                   value={selectedDate}
+                   onChange={(e) => setSelectedDate(e.target.value)}
+                   className="bg-white px-5 py-2 rounded-xl text-xs font-bold text-emerald-900 border border-slate-200 focus:ring-2 focus:ring-emerald-500 outline-none shadow-sm cursor-pointer"
+                 />
+               </div>
+             )}
+
+             {reportMode === 'monthly' && (
+               <>
+                 <div className="flex items-center gap-2">
+                   <select 
+                     value={selectedMonth}
+                     onChange={(e) => setSelectedMonth(Number(e.target.value))}
+                     className="bg-white px-5 py-2 rounded-xl text-xs font-bold text-emerald-900 border border-slate-200 focus:ring-2 focus:ring-emerald-500 outline-none shadow-sm cursor-pointer appearance-none min-w-[120px]"
+                   >
+                     {['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'].map((m, i) => (
+                       <option key={m} value={i}>{m}</option>
+                     ))}
+                   </select>
+                 </div>
+                 <div className="flex items-center gap-2">
+                   <select 
+                     value={selectedYear}
+                     onChange={(e) => setSelectedYear(Number(e.target.value))}
+                     className="bg-white px-5 py-2 rounded-xl text-xs font-bold text-emerald-900 border border-slate-200 focus:ring-2 focus:ring-emerald-500 outline-none shadow-sm cursor-pointer appearance-none min-w-[100px]"
+                   >
+                     {Array.from({ length: 5 }, (_, i) => new Date().getFullYear() - i).map(y => (
+                       <option key={y} value={y}>{y}</option>
+                     ))}
+                   </select>
+                 </div>
+               </>
+             )}
+
+             {reportMode === 'yearly' && (
+               <div className="flex items-center gap-2">
+                 <select 
+                   value={selectedYear}
+                   onChange={(e) => setSelectedYear(Number(e.target.value))}
+                   className="bg-white px-5 py-2 rounded-xl text-xs font-bold text-emerald-900 border border-slate-200 focus:ring-2 focus:ring-emerald-500 outline-none shadow-sm cursor-pointer appearance-none min-w-[120px]"
+                 >
+                   {Array.from({ length: 5 }, (_, i) => new Date().getFullYear() - i).map(y => (
+                     <option key={y} value={y}>{y}</option>
+                   ))}
+                 </select>
+               </div>
+             )}
            </div>
         </div>
 
@@ -197,7 +309,9 @@ export default function Reports({ onBack }: { onBack: () => void }) {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
            <div className="lg:col-span-8 bg-white rounded-[3.5rem] p-10 shadow-sm border border-slate-200 space-y-8">
               <div className="flex justify-between items-center">
-                 <h3 className="text-sm font-black uppercase tracking-[0.3em] text-slate-400">Volume Antrean per Jam</h3>
+                <h3 className="text-sm font-black uppercase tracking-[0.3em] text-slate-400">
+                  Volume Antrean {reportMode === 'daily' ? 'per Jam' : reportMode === 'monthly' ? 'per Hari' : 'per Bulan'}
+                </h3>
                  <div className="flex gap-4">
                     <div className="flex items-center gap-2">
                        <div className="w-3 h-3 rounded-full bg-emerald-500"></div>
@@ -216,7 +330,7 @@ export default function Reports({ onBack }: { onBack: () => void }) {
                     </defs>
                     <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
                     <XAxis 
-                      dataKey="hour" 
+                      dataKey="label" 
                       axisLine={false} 
                       tickLine={false} 
                       tick={{fill: '#94a3b8', fontSize: 10, fontWeight: 800}} 
@@ -288,15 +402,17 @@ export default function Reports({ onBack }: { onBack: () => void }) {
         </div>
 
         <section className="bg-white rounded-[2.5rem] shadow-sm border border-slate-200 overflow-hidden">
-           <div className="bg-slate-50 px-8 py-6 border-b flex justify-between items-center">
-              <h3 className="text-[10px] font-black uppercase tracking-[0.3em] text-slate-400">Detail Transaksi Terbaru</h3>
-              <button 
-                onClick={exportToCSV}
-                className="text-[10px] font-black uppercase tracking-widest text-emerald-600 hover:text-emerald-800 transition-colors bg-emerald-50 px-4 py-2 rounded-xl"
-              >
-                Export CSV
-              </button>
-           </div>
+             <div className="bg-slate-50 px-8 py-6 border-b flex justify-between items-center">
+               <h3 className="text-[10px] font-black uppercase tracking-[0.3em] text-slate-400">
+                 Detail Transaksi {reportMode === 'daily' ? 'Hari Ini' : reportMode === 'monthly' ? 'Bulan Ini' : 'Tahun Ini'}
+               </h3>
+               <button 
+                 onClick={exportToCSV}
+                 className="text-[10px] font-black uppercase tracking-widest text-emerald-600 hover:text-emerald-800 transition-colors bg-emerald-50 px-4 py-2 rounded-xl"
+               >
+                 Export CSV
+               </button>
+             </div>
            <div className="overflow-x-auto">
               <table className="w-full text-left">
                  <thead>
@@ -304,12 +420,12 @@ export default function Reports({ onBack }: { onBack: () => void }) {
                        <th className="px-8 py-5 text-[9px] font-black uppercase tracking-widest text-slate-400">Nomor</th>
                        <th className="px-8 py-5 text-[9px] font-black uppercase tracking-widest text-slate-400">Layanan</th>
                        <th className="px-8 py-5 text-[9px] font-black uppercase tracking-widest text-slate-400">Status</th>
-                       <th className="px-8 py-5 text-[9px] font-black uppercase tracking-widest text-slate-400">Dibuat</th>
+                       <th className="px-8 py-5 text-[9px] font-black uppercase tracking-widest text-slate-400">Tanggal/Waktu</th>
                        <th className="px-8 py-5 text-[9px] font-black uppercase tracking-widest text-slate-400">Selesai</th>
                     </tr>
                  </thead>
                  <tbody className="divide-y divide-slate-50">
-                    {allQueues.slice(0, 10).map((q) => (
+                    {allQueues.slice(0, 50).map((q) => (
                        <tr key={q.id} className="hover:bg-slate-50 transition-colors group">
                           <td className="px-8 py-5 text-xl font-black italic text-emerald-950 group-hover:translate-x-2 transition-transform">{q.number}</td>
                           <td className="px-8 py-5 text-[10px] font-black uppercase text-slate-600 italic tracking-tight">{q.serviceName}</td>
@@ -318,7 +434,12 @@ export default function Reports({ onBack }: { onBack: () => void }) {
                                 {q.status}
                              </span>
                           </td>
-                          <td className="px-8 py-5 text-[10px] font-bold text-slate-400 uppercase">{q.createdAt?.toDate().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}</td>
+                          <td className="px-8 py-5 text-[10px] font-bold text-slate-400 uppercase">
+                            {reportMode === 'daily' 
+                              ? q.createdAt?.toDate().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })
+                              : q.createdAt?.toDate().toLocaleDateString('id-ID', { day: '2-digit', month: 'short' }) + ' ' + q.createdAt?.toDate().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })
+                            }
+                          </td>
                           <td className="px-8 py-5 text-[10px] font-bold text-slate-400 uppercase">{q.finishedAt ? q.finishedAt.toDate().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) : '-'}</td>
                        </tr>
                     ))}

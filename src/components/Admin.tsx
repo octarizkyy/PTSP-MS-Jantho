@@ -187,8 +187,8 @@ export default function Admin({ onBack }: { onBack: () => void }) {
         <div className="flex items-center gap-4">
           <div className="w-10 h-10 bg-white rounded-lg p-0.5 shadow-lg overflow-hidden flex items-center justify-center">
             <img 
-              src="/logo.png" 
-              alt="Logo" 
+              src="/src/assets/images/regenerated_image_1778556313257.png" 
+              alt="Logo Mahkamah Syar'iyah Jantho" 
               className="w-full h-full object-contain"
               referrerPolicy="no-referrer"
               onError={(e) => {
