@@ -106,7 +106,7 @@ export default function Display({ onBack }: { onBack: () => void }) {
         <div className="flex items-center gap-4">
           <button onClick={onBack} className="w-14 h-14 bg-white rounded-2xl flex items-center justify-center p-1.5 text-emerald-800 shadow-lg active:scale-95 transition-transform overflow-hidden">
              <img 
-               src="/src/assets/images/regenerated_image_1778556313257.png" 
+               src="/logo.png" 
                alt="Logo Mahkamah Syar'iyah Jantho" 
                className="w-full h-full object-contain"
                referrerPolicy="no-referrer"

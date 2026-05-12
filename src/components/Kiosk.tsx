@@ -82,7 +82,7 @@ export default function Kiosk({ onBack }: { onBack: () => void }) {
         <div className="flex items-center gap-4">
           <div className="w-12 h-12 bg-white rounded-xl overflow-hidden p-1 shadow-inner">
              <img 
-               src="/src/assets/images/regenerated_image_1778556313257.png" 
+               src="/logo.png" 
                alt="Logo Mahkamah Syar'iyah Jantho" 
                className="w-full h-full object-contain"
                referrerPolicy="no-referrer"
